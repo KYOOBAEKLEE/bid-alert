@@ -1,0 +1,31 @@
+name: daily
+on:
+  schedule:
+    - cron: "0 22 * * *"   # 매일 07:00 KST, 전날 공고 정리
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "공고 게시일(YYYY-MM-DD, 비우면 어제)"
+        required: false
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 자체 검사
+        run: python3 tests/test_collect.py
+      - name: 공고 수집·페이지 생성
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          SUBSCRIBE_URL: ${{ vars.SUBSCRIBE_URL }}
+        run: |
+          if [ -z "$DATA_GO_KR_KEY" ]; then echo "키가 아직 없어 건너뜀"; exit 0; fi
+          python3 collect.py ${{ github.event.inputs.date && format('--date {0}', github.event.inputs.date) || '' }}
+      - name: 올리기
+        run: |
+          git config user.name "bid-alert-bot"
+          git config user.email "bid-alert-bot@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || (git commit -m "공고 갱신 $(date -u +%F)" && git push)
